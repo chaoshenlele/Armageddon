@@ -8,14 +8,14 @@ canvas{flex:none;width:min(100vw,56.25vh);width:min(100vw,calc((100dvh - var(--t
 aside{width:min(220px,20vw);flex-shrink:1}p{font-size:14px;margin-bottom:15px}button{display:none;border:2px solid #fbbd57;color:#ffca61;background:#202537;font:700 18px system-ui;border-radius:16px;padding:16px;touch-action:none}
 @media(max-height:620px),(max-width:1060px),(max-aspect-ratio:11/10){aside{display:none}}
 @media(min-aspect-ratio:6/5) and (pointer:coarse),(min-aspect-ratio:6/5) and (max-height:540px){aside{display:none}button{display:block;position:absolute;bottom:16%;right:4%;padding:12px;max-width:22%;font-size:16px;min-width:70px}#pad{right:auto;left:4%;width:20%;height:38%;color:#acd8ff;border-color:#639ece}#stop{top:12%;bottom:auto}}
-</style><aside><b>/// LAST BARRICADE</b><h1>末路防线</h1><b>无 尽 公 路　/　突 围</b><hr><strong>移动与增援</strong><p>左右拖动或按 A / D，自动开火。射击数字门提高增援数，队长穿过哪边就结算哪边。</p><strong>弹药二选一</strong><p>先击破的补给生效，另外一箱消失。新弹种替换旧弹种，可用 38 轮。</p><strong>脉冲清场</strong><p>连杀加速充能。充满后点右下角或按 E，冻结尸群并抵消预警攻击。</p></aside>
+</style><aside><b>/// LAST BARRICADE</b><h1>末路防线</h1><b>无 尽 公 路　/　突 围</b><hr><strong>移动与增援</strong><p>左右拖动或按 A / D，自动开火。射击数字门提高增援数，队长穿过哪边就结算哪边。</p><strong>弹药二选一</strong><p>先击破的补给生效，另外一箱消失。新弹种替换旧弹种，可用 38 轮。</p><strong>脉冲清场</strong><p>连杀加速充能。充满后点右下角或按 E，冻结尸群并抵消预警攻击。</p><strong>战术强化</strong><p>偶数波点击卡片或按 1 / 2 / 3 选择。强化可叠加，整局有效。</p></aside>
 <canvas width="900" height="1600" aria-label="末路防线，左右移动，空格开局或暂停，E 释放脉冲"></canvas>
 <button id="pad">◀ 滑动 ▶</button><button id="blast">脉冲</button><button id="stop">暂停</button>
 <aside><b>/// 战场招募</b><hr><strong style="color:#6ae1ff">狙击　长星 / 夜弧</strong><p>贯穿强敌，或标记后排使其受到更多伤害。</p><strong style="color:#ff9872">先锋　烈隼 / 鸣雷</strong><p>轰炸密集尸群，或连锁眩晕逼近的敌人。</p><strong style="color:#72f2af">守卫　岩盾 / 霜铃</strong><p>震退并提供护盾，或冻结前排使其易伤。</p><hr><p>击破英雄桶即可入队。同位置换人，重复招募触发强化技能并补充能量。</p></aside>
 <script>
 const canvas=document.querySelector('canvas'),c=canvas.getContext('2d'),dark='#121424',cream='#fff1cb',gold='#ffbd43',red='#ff593f',rand=Math.random
 let mode='menu',time=0,wave=1,kills=0,hp=21,shield=0,x=225,goal=225,held=false,keys={},mobs=[],team=[0,0,0],cd=[0,0,0],fx=[],shots=[],gates=[],drums=[],msg='',ttl=0,hit=0,audio,mute=false,best=0,fire=0,spawn=0,gateAt=0,heroAt=0,seq=0,order=[],scroll=0
-try{best=+localStorage.lastStand||0}catch{}
+try{mute=localStorage.lastMute==='1';best=+localStorage.lastStand||0}catch{}
 function rect(x,y,w,h,col){c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),w,h)}
 function line(x,y,u,v,col,w=2){c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()}
 function text(t,x,y,size,col=cream,align='center'){c.textAlign=align;c.textBaseline='middle';c.font='900 '+size+'px "Microsoft YaHei",system-ui,sans-serif';c.fillStyle=col;c.fillText(t,x,y)}
@@ -53,7 +53,7 @@ rect(-16,-64,33,28,dark);rect(-13,-61,27,22,skin);rect(-14,-54,28,5,'#342739')
 if(z){rect(-14,-65,20,6,dark);rect(-11,-54,6,4,'#ff3b1c');rect(3,-54,6,4,'#ff3b1c');rect(-12,-45,12,5,dark);rect(-9,-45,3,3,cream);rect(-30,-34,22,9,dark);rect(-33,-32,19,6,skin);rect(-24,-26,14,6,skin)}
 else{rect(-18,-66,33,12,col);rect(-12,-69,20,5,col);rect(-19,-58,39,5,dark);rect(-5,-53,19,6,'#62e9fa');rect(-17,-42,29,7,col);rect(-13,-33,20,9,skin);rect(0,-37,40,10,dark);rect(3,-36,31,3,'#9ba6ab');rect(12,-29,6,8,dark)}
 c.restore()}
-</script><script src="battle.js"></script><script>
+</script><script src="battle.js?v=2"></script><script>
 function unit(u,y,col,s,i){
 c.save();c.translate(u,y);c.scale(s,s)
 rect(-16,0,34,6,'#11152b77');rect(-11,-8,8,10,dark);rect(4,-8,8,10,dark)
@@ -102,16 +102,32 @@ for(let i=1;i<Math.min(hp,25);i++){let j=(i-1)%8;unit(x+(j%2?1:-1)*(1+~~(j/2))*1
 team.forEach((a,i)=>{if(a)unit(x+[-34,34,0][i],i===2?672:656,colors[a-1],.84,i)})
 unit(x,632,gold,.95);text('▼',x,586,13,gold)
 
-for(let w of warnings){let u=w.x-w.r;rect(u,105,w.r*2,508,'#ff292930');rect(u,605,2*w.r,6,red);rect(u,605,2*w.r*w.t/1.65,6,cream);line(u,105,u,606,red);line(u+w.r*2,105,u+w.r*2,606,red);text('⚠ 躲避',w.x,551,18,'#ffed99')}
+for(let w of warnings){let u=w.x-w.r;rect(u,105,w.r*2,508,'#ff292930');rect(u,605,2*w.r,6,red);rect(u,605,2*w.r*w.t/1.65,6,cream);line(u,105,u,606,red);line(u+w.r*2,105,u+w.r*2,606,red);text('躲避 '+w.t.toFixed(1)+'s',w.x,551,18,'#ffed99')}
 if(hit>0)rect(0,0,450,700,'#ff442a33')
 c.setTransform(2,0,0,2,0,0)
+if(mode==='draft'){
+ rect(0,0,450,800,'#080c1ee8')
+ text('WAVE  '+String(wave).padStart(2,'0')+'   /   '+districts[district],225,134,16,gold)
+ text('战术强化',225,181,38)
+ text('选择一项 · 本局生效 · 最高 3 级',225,222,15,'#c3d5ed')
+ offers.forEach((i,j)=>{
+  let y=254+j*111,[name,desc,col]=perks[i]
+  pane(31,y,388,95,'#243149');rect(31,y,5,95,col)
+  rect(49,y+26,40,42,col);text(j+1,69,y+47,23,dark)
+  text(name,105,y+29,21,col,'left');text(desc,105,y+64,15,cream,'left')
+  for(let k=0;k<3;k++)rect(333+k*21,y+24,16,9,k<levels[i]?col:k===levels[i]?cream:dark)
+ })
+ text('点击卡片  /  按数字键选择',225,613,16,gold)
+ text('小队 '+hp+' / 42     护盾 '+shield+' / 8     击杀 '+kills,225,653,15)
+ return
+}
 rect(0,0,450,62,dark);text('第 '+wave+' 波',48,28,18,gold);text('击杀 '+kills,150,28,17);text(String(~~(time/60)).padStart(2,'0')+':'+String(~~time%60).padStart(2,'0'),254,28,18)
 for(let j=0;j<2;j++){pane(333+j*56,8,48,40,'#293249');text(j?(mode==='play'?'Ⅱ':'▶'):mute?'×':'♫',357+j*56,28,19)}
 rect(0,58,450*(time%18)/18,4,gold)
 
 rect(0,682,450,118,dark);text('小队 '+hp,48,701,16,gold);text('盾 '+shield,128,701,16,colors[2])
 text(bullets?ammoNames[ammo]+' ×'+bullets:'普通弹 ∞',235,701,16,bullets?ammoColors[ammo]:cream)
-team.forEach((a,j)=>{let u=6+j*102,i=a?a-1:j,col=colors[i];pane(u,721,98,66,a?'#30435a':'#22293b');rect(u,721,98,3,col);text(a?names[i]:['狙击','先锋','守卫'][j],u+49,743,16,col);text(a?roles[i]:'待招募',u+49,767,14,cream);if(a)rect(u,785,98*(1-Math.max(0,cd[j])/period[i]),3,col)})
+team.forEach((a,j)=>{let u=6+j*102,i=a?a-1:j,col=colors[i];pane(u,721,98,66,a?'#30435a':'#22293b');rect(u,721,98,3,col);text(a?names[i]:['狙击','先锋','守卫'][j],u+49,743,16,col);text(a?roles[i]:'待招募',u+49,767,14,cream);if(a)rect(u,785,98*(1-Math.max(0,cd[j])/cooldown(i)),3,col)})
 pane(318,693,125,94,charge>=100?'#ffbf43':'#284057')
 text(charge>=100?'释放脉冲':'脉冲 '+~~charge+'%',380,724,19,charge>=100?dark:cream)
 text(charge>=100?'点击 / E':'击杀充能',380,756,14,charge>=100?dark:'#aedaf9');rect(325,774,110*charge/100,5,charge>=100?dark:gold)
@@ -126,9 +142,9 @@ let title=mode==='menu'?'末路防线':mode==='dead'?'全队阵亡':'战斗暂�
 for(let i=5;i>=0;i--)text(title,225,216+i,60,i?dark:cream)
 text(mode==='dead'?'第 '+wave+' 波   /   击杀 '+kills+'   /   最高 '+best:'◆   无 尽 公 路    /    ENDLESS   ◆',225,309,16,gold)
 text(mode==='dead'?'最高连杀 '+peak+'   /   弹药补给 '+loot+' 次':'左右拖动自动射击，穿数字门增兵',225,346,16)
-text('射击二选一，拿弹药或招募英雄',225,375,16);text('躲开红区，能量满后点右下角清场',225,402,15,gold)
+text('偶数波选强化，射击补给箱招募英雄',225,375,16);text('躲开红区，能量满后点右下角清场',225,402,15,gold)
 pane(91,424,268,57,'#bd6029');rect(91,424,268,51,gold);text('▶  '+(mode==='dead'?'再来一局':mode==='menu'?'开始突围':'继续战斗'),225,449,23,dark)
-text('空格键开始 / 暂停   ·   全灭重来',225,508,14,'#bcc6db')}
+text('空格键开始 / 暂停   ·   强化按 1 / 2 / 3',225,508,14,'#bcc6db')}
 function point(e){let r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*450/r.width,(e.clientY-r.top)*800/r.height]}
 function enable(){try{audio??=new AudioContext();audio.resume()}catch{}}
 
@@ -136,7 +152,11 @@ const reduce=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 let pointer=null
 function steer(e){
 enable();let [u,y]=point(e)
-if(y<62&&u>325&&u<460){if(u>385)toggle();else mute=!mute;return}
+if(mode==='draft'){
+ if(u>=31&&u<=419&&y>=254&&(y-254)%111<=95)choose(Math.floor((y-254)/111))
+ return
+}
+if(y<62&&u>325&&u<460){if(u>385)toggle();else {mute=!mute;try{localStorage.lastMute=+mute}catch{}};return}
 if(mode!=='play'){if(y>418&&y<490&&u>84&&u<366)toggle();return}
 if(y>682&&u>=312&&u<450){pulse();return}
 if(held)return
@@ -145,18 +165,18 @@ canvas.onpointerdown=steer
 canvas.onpointermove=e=>{if(held&&e.pointerId===pointer)goal=point(e)[0]}
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(e.pointerId===pointer)held=false}
 const pad=document.querySelector('#pad'),blast=document.querySelector('#blast'),stopButton=document.querySelector('#stop')
-pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);pointer=e.pointerId;held=true;pad.onpointermove(e)}
+pad.onpointerdown=e=>{if(mode!=='play')return;pad.setPointerCapture(e.pointerId);pointer=e.pointerId;held=true;pad.onpointermove(e)}
 pad.onpointermove=e=>{if(held&&e.pointerId===pointer){let r=pad.getBoundingClientRect();goal=450*(e.clientX-r.left)/r.width}}
 pad.onpointerup=pad.onpointercancel=canvas.onpointerup
 blast.onpointerdown=pulse;stopButton.onclick=()=>{enable();toggle()}
 document.onvisibilitychange=()=>{if(document.hidden&&mode==='play')toggle()}
-window.onkeydown=e=>{if(e.repeat)return;if(e.code==='Space'){e.preventDefault();enable();toggle()}else if(e.code==='KeyE')pulse();else keys[e.code]=true}
+window.onkeydown=e=>{if(e.repeat)return;if(mode==='draft'){if(/^[123]$/.test(e.key))choose(+e.key-1);return}if(e.code==='Space'){e.preventDefault();enable();toggle()}else if(e.code==='KeyE')pulse();else keys[e.code]=true}
 window.onkeyup=e=>keys[e.code]=false
 window.onblur=()=>{if(mode==='play')toggle()}
 for(let j=0;j<29;j++)mob(56+j%9*42,113+~~(j/9)*173,j%9)
 let last=0;function frame(now){let dt=Math.min(.09,(now-last)/1000);last=now;while(mode==='play'&&dt>0){let step=Math.min(dt,1/75);tick(step);dt-=step}
 if(mode==='play'||frame.mode!==mode||frame.mute!==mute){draw();frame.mode=mode;frame.mute=mute}
 let label=charge>=100?'释放脉冲':'脉冲 '+~~charge+'%';if(blast.textContent!==label)blast.textContent=label
-let s=mode==='play'?'暂停':mode==='pause'?'继续':'开始';if(stopButton.textContent!==s)stopButton.textContent=s
+stopButton.disabled=blast.disabled=pad.disabled=mode==='draft';let s=mode==='draft'?'选择强化':mode==='play'?'暂停':mode==='pause'?'继续':'开始';if(stopButton.textContent!==s)stopButton.textContent=s
 requestAnimationFrame(frame)}requestAnimationFrame(frame)
 </script></html>
