@@ -59,11 +59,39 @@ function support(dt){
  }
 }
 
+// After wave 12 keep the curve continuous and slow its acceleration.
+function vitality(w){
+ let a=Math.min(w,12),d=Math.max(w-12,0)
+ return 1+.16*(a-1)+.055*Math.max(0,a-3)**2+.9*d+.033*d*d
+}
+const castAt=Array(6).fill(-10)
+let reserves=[null,null,null],medic=0,aidAt=6,aidTick=0,grace=0,pressure=0,reliefs=0
+function fieldSupport(dt){
+ grace=Math.max(0,grace-dt);pressure=Math.max(0,pressure-15*dt)
+ if(medic>0){
+  medic=Math.max(0,medic-dt)
+  if((aidTick-=dt)<=0&&medic>0){
+   aidTick+=2;hp=Math.min(MAX_TEAM,hp+5);burst(x,638,'#68ffb7',52)
+  }
+ }
+ reserves.forEach((r,j)=>{
+  if(!r)return
+  if((r.left-=dt)<=0){reserves[j]=null;return}
+  if((r.wait-=dt)<=0)skill(r.i,false,r)
+ })
+}
+function rescue(){
+ if(hp>18||wave<aidAt)return
+ aidAt=wave+5;medic=10;aidTick=1;grace=2;reliefs++
+ hp=Math.min(MAX_TEAM,hp+10);charge=100;shield=8;cd.fill(0)
+ for(let m of mobs)if(m.h>0&&m.y>415){m.y-=m.boss?25:105;m.freeze=Math.max(m.freeze,1.5)}
+ notice('白昼驻场 · 满能量，立即释放脉冲！');sound(720,.35)
+}
 function mob(u,y,k=0){
 let boss=k===3||(k===9||k===10)
-let h=[2,1.5,10,115,5,5,3,1,4,88,145,7,4][k]*(1+.16*(wave-1)+.055*Math.max(0,wave-3)**2)
+let h=[2,1.5,10,115,5,5,3,1,4,88,145,7,4][k]*vitality(wave)
 let s=[.54,.49,.78,1.38,.63,.62,.49,.36,.57,1.25,1.4,.74,.63][k]
-mobs.push({x:u,y,k,boss,h,max:h,s,speed:[57,113,42,31,52,44,81,106,83,27,36,39,67][k]*((wave===1?.72:1+.047*Math.min(22,wave))),flash:0,phase:rand()*6,freeze:0,mark:0,action:1.6,armor:k===2?4:0})}
+mobs.push({x:u,y,k,boss,h,max:h,s,speed:[57,113,42,31,52,44,81,106,83,27,36,39,67][k]*((wave===1?.72:1+.047*Math.min(15,wave)+.012*Math.max(0,Math.min(30,wave)-15))),flash:0,phase:rand()*6,freeze:0,mark:0,action:1.6,armor:k===2?4:0})}
 function group(){
 let j=~~(rand()*3),n=6+Math.min(7,~~(wave*.75))+~~(rand()*3)
 let special=[[1,1,8],[5,4,5],[2,8,2],[4,6,4],[2,5,6],[1,6,8]][district]
@@ -137,8 +165,9 @@ function choose(j){
  notice(i<6&&levels[i]===1&&linked(i)?'联动 · '+links[i<2?0:i===2||i===4?1:2]:perks[i][0]+' Lv.'+levels[i]+' · 第 '+wave+' 波')
  sound(1050,.16)
 }
-function cooldown(i){return period[i]/(1+.25*levels[5]+.15*Math.max(0,stars[i]-1))}
+function cooldown(i){return period[i]/(1.06+.25*levels[5]+.15*Math.max(0,stars[i]-1))}
 function start(){
+castAt.fill(-10);reserves.fill(null);medic=aidTick=grace=pressure=reliefs=0;aidAt=6
 rerolls=1;echoes=echoTime=casts=0;volley=route=rush=drone=droneCD=gateCount=mutation=0;stars.fill(0)
 levels=perks.map(()=>0);offers=[]
 mode='play';hazardAt=39;time=scroll=kills=shield=hit=fire=seq=ttl=combo=peak=chain=skillCount=shake=loot=0
@@ -177,29 +206,38 @@ function pulse(){
  warnings=[];shield=linked(2)?8:Math.min(8,shield+3)
  notice((pulseRank()>=5?'觉醒 · 破甲易伤':'脉冲冻结')+(echoes?' · 余波 ×'+echoes:'')+(linked(2)?' · 满盾':' · 护盾 +3'))
 }
-function skill(i,extra=false){
+function skill(i,extra=false,reserve=null){
 let pool=mobs.filter(m=>m.h>0&&m.y>57)
 if(!pool.length&&i!==2&&!extra)return
-let u=x+[-30,30,0][i%3],power=(extra?1.8:1)*(1+.35*(stars[i]-1))
-cd[i%3]=cooldown(i);skillCount++
-if(linked(3))for(let m of pool)if(m.y>440)m.freeze=Math.max(m.freeze,m.boss?.09:.23)
+let u=reserve?[41,409,225][i%3]:x+[-30,30,0][i%3],power=(extra?1.8:1)*(1+.35*(stars[i]-1))
+const elite=stars[i]===3
+const scale=1+Math.max(0,wave-5)*.047
+function hitSkill(m,base){
+ hurt(m,base*power*scale*(reserve?.65:1)*(m.boss?1.65:1))
+}
+if(reserve)reserve.wait=cooldown(i)*1.3
+else cd[i%3]=cooldown(i)
+castAt[i]=time;skillCount++;burst(u,615,colors[i],reserve?28:39)
+if(!reserve&&linked(3))for(let m of pool)if(m.y>440)m.freeze=Math.max(m.freeze,m.boss?.09:.23)
 if(i===0){
 let target=pool.reduce((a,b)=>a&&a.h>b.h?a:b,null),slope=target?(target.x-u)/(615-target.y):0
-ray(u,615,u+slope*565,50,colors[i]);for(let m of pool)if(Math.abs(m.x-u-slope*(615-m.y))<22*power)hurt(m,14*power)
+ray(u,615,u+slope*565,50,colors[i]);for(let m of pool)if(Math.abs(m.x-u-slope*(615-m.y))<22*power){if(elite)m.armor=0;hitSkill(m,18)}
 }else if(i===1){
 let best=0,target=pool[0]||{x:u,y:240}
 for(let m of pool.slice(0,28)){let count=pool.filter(a=>(m.x-a.x)**2+(m.y-a.y)**2<72**2).length;if(count>best){best=count;target=m}}
 ray(u,615,target.x,target.y,colors[i]);burst(target.x,target.y,colors[i],73*power)
-for(let m of pool)if(Math.hypot(m.x-target.x,m.y-target.y)<73*power)hurt(m,6*power)
-}else if(i===2){shield=Math.min(8,shield+1+stars[i]);ray(24,560,426,560,colors[i]);for(let m of pool)if(m.y>470-60*power){m.y-=m.boss?12:55*power;hurt(m,3*power)}
-}else if(i===3){for(let m of pool.slice().sort((a,b)=>Number(b.boss)-Number(a.boss)||a.y-b.y).slice(0,Math.round(4*power))){ray(u,615,m.x,m.y,colors[i]);m.mark=3;hurt(m,3*power)}
-}else if(i===4){let y=615;for(let m of pool.slice(0,Math.round(7*power))){ray(u,y,m.x,m.y,colors[i]);u=m.x;y=m.y;hurt(m,3*power);m.freeze=m.boss?.18:.72}
-}else{burst(225,515,colors[i],185);for(let m of pool)if(m.y>315){m.freeze=m.boss?.44:1.55*power;m.mark=2;hurt(m,2*power)}}}
+for(let m of pool)if(Math.hypot(m.x-target.x,m.y-target.y)<73*power){hitSkill(m,8);if(elite)m.freeze=Math.max(m.freeze,.4)}
+}else if(i===2){shield=Math.min(8,shield+1+stars[i]);ray(24,560,426,560,colors[i]);for(let m of pool)if(m.y>470-60*power){m.y-=(m.boss?16:47*power)/(1+(m.pushes||0)*.7);m.pushes=(m.pushes||0)+1;if(elite)m.mark=Math.max(m.mark,2);hitSkill(m,5)}
+}else if(i===3){for(let m of pool.slice().sort((a,b)=>Number(b.boss)-Number(a.boss)||b.y-a.y).slice(0,Math.round(4*power))){ray(u,615,m.x,m.y,colors[i]);m.mark=3;hitSkill(m,6);if(elite&&m.h>0&&!m.boss&&m.h<m.max*.28)hurt(m,m.h)}
+}else if(i===4){let y=615;for(let m of pool.slice(0,Math.round(7*power))){ray(u,y,m.x,m.y,colors[i]);u=m.x;y=m.y;hitSkill(m,5);m.freeze=Math.max(m.freeze,m.boss?.22:elite?1.05:.78)}
+}else{burst(225,515,colors[i],185);for(let m of pool)if(m.y>315){m.freeze=Math.max(m.freeze,m.boss?.45:Math.min(1.85,1.3*power));m.mark=elite?4:2;hitSkill(m,4)}}}
 function reward(b){
 for(let a of drums)if(a.pair===b.pair)a.h=0
 if(b.ammo){ammo=b.i;bullets=38;loot++;notice(ammoNames[ammo]+' ×38 轮');burst(b.x,b.y,ammoColors[ammo],42)}
-else{let i=b.i,j=i%3,again=stars[i]>0;stars[i]=Math.min(3,stars[i]+1);team[j]=i+1;skill(i,again);if(again)charge=Math.min(100,charge+22)
-notice(names[i]+(again?' '+stars[i]+'星 · 爆发 +22 能量':' 入队 · '+roles[i]));burst(b.x,b.y,colors[i],60)}
+else{let i=b.i,j=i%3,again=stars[i]>0;stars[i]=Math.min(3,stars[i]+1);let old=team[j]-1
+if(old>=0&&old!==i)reserves[j]={i:old,left:14,wait:.45}
+team[j]=i+1;skill(i,again);if(again)charge=Math.min(100,charge+22)
+notice(old>=0&&old!==i?names[i]+' '+stars[i]+'★ · '+names[old]+' 驻场 14 秒':names[i]+(again?' '+stars[i]+'星 · 爆发 +22 能量':' 入队 · '+roles[i]));burst(b.x,b.y,colors[i],60)}
 sound(980,.28)}
 function drop(isAmmo){
 let pair=seq++,opts=isAmmo?shuffled([0,1,2,3,4]).slice(0,2):[order[0],order[0]+3]
@@ -212,11 +250,19 @@ if(bullets)bullets--
 if(a===4)n+=6
 for(let i=0;i<n;i++)shots.push({x:x+(i-(n-1)/2)*10,y:598,v:a===4?(i-(n-1)/2)*27:0,d:boost*(1+.2*levels[0]+.15*levels[6])*(i===Math.floor(n/2)?1.7:1),a,pierce,left:(a===0?4:1)+(pierce?2:0),seen:[]})
 sound(170,.07,'sawtooth',.018)}
-function damage(dmg){
-let absorb=Math.min(shield,dmg);shield-=absorb;hp=Math.max(0,hp-dmg+absorb);hit=.13;shake=.08;combo=0;sound(75,.16)}
+function damage(dmg,breach=false){
+if(grace>0)return
+// Limit clustered breaches only. Telegraph attacks still deal full damage.
+if(breach&&wave>=6){
+ const allowed=Math.max(0,18-Math.floor(pressure))
+ dmg=Math.min(dmg,allowed)
+ if(!dmg)return
+ pressure+=dmg
+}
+let absorb=Math.min(shield,dmg);shield-=absorb;hp=Math.max(0,hp-dmg+absorb);hit=.13;shake=.08;combo=0;sound(75,.16);rescue()}
 function hazard(u,r,d,source){if(![74,125,175,225,275,325,376].some(p=>Math.abs(p-u)>r+8&&warnings.every(w=>Math.abs(w.x-p)>w.r+8)))return;warnings.push({x:u,r,d,source,t:1.65})}
 function tick(dt){
-time+=dt;support(dt);scroll+=dt*85;ttl-=dt;hit-=dt;shake-=dt;if((chain-=dt)<=0)combo=0
+time+=dt;fieldSupport(dt);support(dt);scroll+=dt*85;ttl-=dt;hit-=dt;shake-=dt;if((chain-=dt)<=0)combo=0
 if(time>=wave*18){wave++;mutation=wave%3===0?0:1+~~(rand()*4)
 if(wave>maxWave){maxWave=wave;try{localStorage.roadWave=wave}catch{}}
 district=(district+1+~~(rand()*4))%6
@@ -258,14 +304,20 @@ p.seen.push(m);if(--p.left<=0)p.y=-99}
 shots=shots.filter(p=>p.y>36&&p.x>28&&p.x<422)
 team.forEach((on,j)=>{if(on&&(cd[j]-=dt)<=0)skill(on-1)})
 for(let m of mobs){if(m.h<=0)continue;m.flash-=dt;m.freeze-=dt;m.mark-=dt
-if(m.freeze>0)continue
-if(m.dash>0){m.dash-=dt;if(m.dash>.4)continue}
+if(m.freeze>0){
+ m.frozenFor=(m.frozenFor||0)+dt
+ if(m.frozenFor<(m.boss?2.5:4))continue
+ // Repeated freezes become a slow so enemies cannot be stalled indefinitely.
+ m.y+=dt*m.speed*.32
+ if(m.y<600)continue
+}
+if(m.y<600&&m.dash>0){m.dash-=dt;if(m.dash>.4)continue}
 m.y+=dt*m.speed*(m.dash>0?4:1);m.x=clamp(m.x+Math.sin(time*3+m.phase)*dt*(m.k===6?190:8),46,404)
-if(m.y>100&&(m.action-=dt)<=0){
+if(m.y<600&&m.y>100&&(m.action-=dt)<=0){
 m.action=3.4
 if(m.k===11){
  for(let a of mobs)if(a!==m&&!a.boss&&a.h>0&&a.h<a.max&&(a.x-m.x)**2+(a.y-m.y)**2<110**2){
-  a.h=Math.min(a.max,a.h+a.max*.25);ray(m.x,m.y,a.x,a.y,coats[11])
+  if(time<(a.healAt||0))continue;a.healAt=time+2;a.h=Math.min(a.max,a.h+a.max*.16);ray(m.x,m.y,a.x,a.y,coats[11])
  }
  burst(m.x,m.y,coats[11],110)
 }
@@ -274,7 +326,7 @@ if(m.k===5&&warnings.length<2)hazard(x,48,3,m)
 if(m.k===3)hazard(x,95,6,m)
 if(m.k===9)for(let i=-2;i<=2;i++)mob(clamp(m.x+31*i,45,405),m.y,7)
 if(m.k===10){hazard(120,76,5,m);hazard(330,76,5,m);m.x=pick(lanes)}}
-if(m.y>=600){damage([1,1,3,14,2,2,1,1,4,12,16,2,3][m.k]);m.h=0}}
+if(m.y>=600){damage([1,1,3,14,2,2,1,1,4,12,16,2,3][m.k],true);m.h=0}}
 warnings=warnings.filter(w=>{if(w.source.h<=0)return false;if((w.t-=dt)>0)return true;burst(w.x,595,red,w.r);if(Math.abs(x-w.x)<w.r)damage(w.d);return false})
 mobs=mobs.filter(m=>m.h>0).sort((a,b)=>b.y-a.y);fx=fx.filter(p=>(p.t-=dt)>0).slice(-100)
 if(hp<=0)endRun()}
