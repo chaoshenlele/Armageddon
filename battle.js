@@ -9,12 +9,14 @@ const lanes=[104,225,346],clamp=(a,l,h)=>Math.max(l,Math.min(h,a)),pick=a=>a[~~(
 function shuffled(a){for(let i=a.length-1;i>0;i--){let j=~~(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 
 // Gate entries: effect, starting value, ceiling, hits per step.
+const MAX_TEAM=99
 const routes=[
- [['兵力',2,6,27],['兵力',-4,13,18]],
- [['护盾',1,8,30],['增幅',0,60,21]],
- [['狂热',2,12,24],['兵力',-3,15,17]],
+ [['兵力',3,8,24],['兵力',-3,16,15]],
+ [['护盾',1,8,30],['狂热',2,12,24]],
  [['脉冲',10,100,15],['僚机',2,15,20]],
- [['增幅',-20,80,14],['狂热',1,14,23]]
+ [['增幅',-10,80,15],['护盾',2,8,35]],
+ [['狂热',1,14,23],['脉冲',15,100,17]],
+ [['僚机',3,16,21],['护盾',1,8,25]]
 ]
 const tones={兵力:'#60daff',护盾:'#85ffd1',增幅:'#f5bcff',脉冲:'#75ecff',狂热:'#ffbb52',僚机:'#b7a2ff'}
 let route=0,rush=0,drone=0,droneCD=0,stars=Array(6).fill(0),maxWave=1,gateCount=0,mutation=0
@@ -39,8 +41,8 @@ function passGate(s){
  gateCount++
  if(type==='兵力'||type==='增幅'){
   const add=type==='兵力'?n:Math.sign(n)*Math.ceil(hp*Math.abs(n)/100)
-  let over=Math.max(0,hp+add-42)
-  hp=clamp(hp+add,0,42)
+  let over=Math.max(0,hp+add-MAX_TEAM)
+  hp=clamp(hp+add,0,MAX_TEAM)
   if(over){rush+=over*.35;info='超员 '+over+' 人 · 狂热 +'+(over*.35).toFixed(1)+'秒'}
  }else if(type==='护盾')shield=Math.min(8,shield+n)
  else if(type==='脉冲')charge=Math.min(100,charge+n)
@@ -49,6 +51,7 @@ function passGate(s){
  notice(info);burst(x,603,tones[type],76);sound(n>0?760:95,.2)
 }
 function support(dt){
+ if(echoes&&(echoTime-=dt)<=0){echoes--;echoTime=.65;pulseWave(true)}
  rush=Math.max(0,rush-dt);drone=Math.max(0,drone-dt)
  if(drone>0&&(droneCD-=dt)<=0){
   let target=mobs.find(m=>m.h>0&&m.y>85)
@@ -80,27 +83,55 @@ const perks=[
  ['战地支援','立即增援 8 人，每级每波增援 2 人','#74e99a'],
  ['护盾再生','立即补满护盾，每级每波恢复 2 点','#b09bff'],
  ['协同作战','每级增加 25% 英雄技能频率','#ff9bb9'],
- ['极限突破','齐射伤害再增加 15% · 可重复','#ff9663'],['空中支援','获得 18 秒自动追击僚机','#cdbaff'],['全队狂热','获得 16 秒加速齐射','#ffce55']
+ ['极限突破','齐射伤害再增加 15% · 可重复','#ff9663'],['空中支援','获得 18 秒自动追击僚机','#cdbaff'],['全队狂热','获得 16 秒加速齐射','#ffce55'],
+ ['脉冲过载','每级提升 50% 脉冲伤害','#ffab62'],
+ ['极寒脉冲','每级延长 0.6 秒冻结时间','#77ecff'],
+ ['脉冲回响','每级追加一次 40% 威力的余波','#d39bff'],
+ ['脉冲超频','充满能量，脉冲伤害本局 +25%','#69dbff'],['紧急集结','增援 25 人并立即补满护盾','#89e8b0'],['英雄集结','全员技能立即就绪，补给 30 能量','#ffafdf']
 ]
 let levels=[],offers=[]
 const links=['每第 5 轮穿透','脉冲补满护盾','技能冻结前排']
 const buddies=[1,0,4,5,2,3]
 function linked(i){return levels[i]>0&&levels[buddies[i]]>0}
 let volley=0
+let rerolls=1,echoes=0,echoTime=0,casts=0
+function pulseRank(){return (levels[9]||0)+(levels[10]||0)+(levels[11]||0)}
+function deal(exclude=[]){
+ const pool=shuffled([0,1,2,3,4,5,9,10,11].filter(i=>levels[i]<3))
+ const fresh=pool.filter(i=>!exclude.includes(i))
+ const bonus=shuffled([6,7,8,12,13,14].filter(i=>!exclude.includes(i)))
+ const cards=fresh.slice(0,3)
+ if(wave%4===2&&!exclude.length){
+  const pulseCard=fresh.find(i=>i>=9)
+  if(pulseCard!==undefined&&!cards.includes(pulseCard))cards[2]=pulseCard
+  if(wave===2)cards.splice(0,3,pulseCard,...fresh.filter(i=>i<6).slice(0,2))
+ }
+ if(cards.length<3)cards.push(...bonus.slice(0,3-cards.length))
+ return shuffled(cards)
+}
+function refreshCards(){
+ if(mode!=='draft'||!rerolls)return
+ let next=deal(offers)
+ if(!next.some(i=>!offers.includes(i)))return
+ offers=next;rerolls--;sound(580,.12);draw()
+}
 function draft(){
- hp=Math.min(42,hp+2*levels[3])
+ hp=Math.min(MAX_TEAM,hp+2*levels[3])
  shield=Math.min(8,shield+2*levels[4])
  if(wave%2)return
- offers=shuffled(perks.slice(0,6).map((_,i)=>i).filter(i=>levels[i]<3)).slice(0,3)
- if(offers.length<3)offers.push(...shuffled([6,7,8]).slice(0,3-offers.length))
+ offers=deal()
  mode='draft';keys={};held=false;goal=x;sound(850,.2)
 }
 function choose(j){
  if(mode!=='draft'||offers[j]===undefined)return
  let i=offers[j];levels[i]++
+ if(i===12)charge=100
+ if(i===13){hp=Math.min(MAX_TEAM,hp+25);shield=8}
+ if(i===14){cd.fill(0);charge=Math.min(100,charge+30)}
+ if(i>=9&&i<=11&&pulseRank()===5){charge=100;notice('脉冲觉醒 · 满能量 · 破甲易伤');sound(1040,.3);mode='play';keys={};held=false;goal=x;return}
  if(i===7)drone+=18
  if(i===8)rush+=16
- if(i===3)hp=Math.min(42,hp+8)
+ if(i===3)hp=Math.min(MAX_TEAM,hp+8)
  if(i===4)shield=8
  mode='play';keys={};held=false;goal=x
  notice(i<6&&levels[i]===1&&linked(i)?'联动 · '+links[i<2?0:i===2||i===4?1:2]:perks[i][0]+' Lv.'+levels[i]+' · 第 '+wave+' 波')
@@ -108,7 +139,7 @@ function choose(j){
 }
 function cooldown(i){return period[i]/(1+.25*levels[5]+.15*Math.max(0,stars[i]-1))}
 function start(){
-volley=route=rush=drone=droneCD=gateCount=mutation=0;stars.fill(0)
+rerolls=1;echoes=echoTime=casts=0;volley=route=rush=drone=droneCD=gateCount=mutation=0;stars.fill(0)
 levels=perks.map(()=>0);offers=[]
 mode='play';hazardAt=39;time=scroll=kills=shield=hit=fire=seq=ttl=combo=peak=chain=skillCount=shake=loot=0
 spawn=1.25;gateAt=0;heroAt=4.9;nextAmmo=2.4;hp=21;wave=1;team.fill(0);cd.fill(0);x=goal=225;keys={};held=false;mobs=[];gates=[];drums=[];shots=[];fx=[];warnings=[];order=shuffled([0,1,2]);district=0;charge=42;ammo=-1;bullets=0;raid=13
@@ -126,13 +157,26 @@ charge=Math.min(100,charge+(1+.3*levels[2])*(m.boss?24:(combo>=15?2:1.3)/(1+.19*
 burst(m.x,m.y,coats[m.k],m.boss?110:14)
 if(m.k===4)for(let d of [-1,1])mob(clamp(m.x+d*19,44,406),m.y-18,7)
 if(m.k===8){burst(m.x,m.y,'#ff962f',78);for(let a of mobs)if(a.h>0&&Math.hypot(a.x-m.x,a.y-m.y)<78)hurt(a,6)}
-if(m.boss){hp=Math.min(42,hp+6);ammo=~~(rand()*5);bullets=48;notice('首领击破 +6 人 · '+ammoNames[ammo]);shake=.2;sound(94,.45)}
+if(m.boss){rerolls++;hp=Math.min(MAX_TEAM,hp+6);ammo=~~(rand()*5);bullets=48;notice('首领 +6人 · 换卡 +1 · '+ammoNames[ammo]);shake=.2;sound(94,.45)}
+}
+function pulseWave(echo){
+ const awake=pulseRank()>=5
+ const power=(1+.5*levels[9]+.25*levels[12])*(echo?.4:1)
+ burst(x,565,echo?'#cf9eff':awake?'#ffcd58':'#8afaff',530)
+ for(let m of mobs.slice())if(m.y>40&&m.h>0){
+  if(awake){m.armor=0;m.mark=Math.max(m.mark,3)}
+  hurt(m,(m.boss?56:14)*power)
+  m.freeze=Math.max(m.freeze,echo?.38:1.3+.6*levels[10])
+ }
+ if(echo)sound(490,.13)
 }
 function pulse(){
-if(mode!=='play'||charge<100)return
-charge=0;shake=.24;burst(x,565,'#8afaff',530);sound(360,.48,'sawtooth')
-for(let m of mobs.slice())if(m.y>40){hurt(m,m.boss?56:14);m.freeze=1.3}
-warnings=[];shield=linked(2)?8:Math.min(8,shield+3);notice(linked(2)?'脉冲清场 · 满盾':'脉冲清场 · 护盾 +3')}
+ if(mode!=='play'||charge<100)return
+ charge=0;casts++;shake=.24;sound(360,.48,'sawtooth')
+ echoes+=levels[11];echoTime=.65;pulseWave(false)
+ warnings=[];shield=linked(2)?8:Math.min(8,shield+3)
+ notice((pulseRank()>=5?'觉醒 · 破甲易伤':'脉冲冻结')+(echoes?' · 余波 ×'+echoes:'')+(linked(2)?' · 满盾':' · 护盾 +3'))
+}
 function skill(i,extra=false){
 let pool=mobs.filter(m=>m.h>0&&m.y>57)
 if(!pool.length&&i!==2&&!extra)return
@@ -163,7 +207,7 @@ if(!isAmmo)order.push(order.shift())
 shuffled(opts).forEach((i,j)=>drums.push({pair,i,x:j?340:110,y:56,h:isAmmo?6:10,max:isAmmo?6:10,ammo:isAmmo}))}
 function shoot(){
 volley++;let pierce=linked(0)&&volley%5===0
-let n=Math.min(12,Math.max(4,5+Math.floor(hp/5))),boost=1+Math.max(0,hp-9)*.012,a=bullets?ammo:-1
+let n=Math.min(12,Math.max(4,5+Math.floor(hp/5)))+Math.floor(hp/30),boost=1+Math.max(0,hp-9)*.012,a=bullets?ammo:-1
 if(bullets)bullets--
 if(a===4)n+=6
 for(let i=0;i<n;i++)shots.push({x:x+(i-(n-1)/2)*10,y:598,v:a===4?(i-(n-1)/2)*27:0,d:boost*(1+.2*levels[0]+.15*levels[6])*(i===Math.floor(n/2)?1.7:1),a,pierce,left:(a===0?4:1)+(pierce?2:0),seen:[]})
